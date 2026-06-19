@@ -52,3 +52,6 @@ data/.tmp/
 # MCP runtime configs (may contain credentials)
 .mcp.json
 .mcp.bot.json
+
+# Machine-specific systemd deployment unit (not for the public repo)
+telegram-bot.service

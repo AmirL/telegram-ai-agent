@@ -149,6 +149,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ui.resume_config_write_failed": "Failed to update engine; nothing changed",
         "ui.resume_cancelled": "Cancelled",
         "ui.error_generic": "An error occurred while processing the request. Try again.",
+        # Shown when CC stops on an API error (rate limit / spend cap, HTTP 429
+        # etc.). `{text}` is the verbatim message Anthropic's API returned — the
+        # bot does not paraphrase or guess the limit type, it only labels the
+        # message as an API limit notice so it isn't mistaken for Claude's answer.
+        "ui.api_limit_notice": (
+            "⚠️ Claude hit an API limit and stopped (HTTP {status}).\n"
+            "Message from the API:\n\n{text}"
+        ),
         "ui.cc_not_found": "Claude Code not found. Make sure it is installed and on PATH.",
         "ui.agent_cli_not_found": (
             "I couldn't find Claude Code or Codex. Install at least one of them for the "
@@ -394,6 +402,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ui.download_error": "Не удалось скачать файл, попробуй ещё раз",
         "ui.file_too_large": "Файл слишком большой (максимум {size} МБ)",
         "ui.forward_error": "Не удалось обработать сообщения, попробуй ещё раз",
+        "ui.api_limit_notice": (
+            "⚠️ Claude уперся в лимит API и остановился (HTTP {status}).\n"
+            "Сообщение от API:\n\n{text}"
+        ),
         # --- UI: keyboard buttons -------------------------------------
         "ui.btn_new_chat": "Новый чат",
         "ui.btn_cancel": "Отменить ❌",

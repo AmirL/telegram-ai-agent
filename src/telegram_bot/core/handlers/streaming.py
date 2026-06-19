@@ -561,9 +561,7 @@ async def _typing_keepalive(bot: Bot, chat_id: int, thread_id: int | None) -> No
     try:
         while True:
             try:
-                await bot.send_chat_action(
-                    chat_id, ChatAction.TYPING, message_thread_id=thread_id
-                )
+                await bot.send_chat_action(chat_id, ChatAction.TYPING, message_thread_id=thread_id)
             except Exception:
                 logger.debug("typing chat action failed on %s", chat_id, exc_info=True)
             await asyncio.sleep(4.0)
