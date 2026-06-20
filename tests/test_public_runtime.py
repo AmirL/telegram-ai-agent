@@ -212,6 +212,41 @@ def test_api_limit_message_is_labelled_not_relayed_verbatim() -> None:
     assert event.content != api_msg
 
 
+def test_runtime_mcp_config_uses_absolute_paths(tmp_path: Path, monkeypatch) -> None:
+    """The bot-session MCP config must hold absolute paths, not cwd-relative.
+
+    Regression: with a relative project_root (the default "."), the generated
+    `--mcp-config` path and the `start.sh`/PROJECT_DIR inside resolved against
+    the bot's cwd. CC, launched in the topic cwd (DEFAULT_CWD, often a
+    different dir), then could not find the config file and exited instantly
+    under --strict-mcp-config — surfacing as "CC TUI start timeout". Absolute
+    paths resolve from any cwd.
+    """
+    import json as _json
+
+    from telegram_bot.core.services.bot_mcp_runtime import ensure_bot_runtime_mcp_config
+
+    project = tmp_path / "proj"
+    project.mkdir()
+    # Drive the bug condition: a *relative* project_root, resolved from cwd.
+    monkeypatch.chdir(project)
+    runtime_path = project / "tmux_sessions" / "cc-1-2" / "mcp.runtime.json"
+
+    returned = ensure_bot_runtime_mcp_config(
+        base_mcp_config=None,
+        channel_key=(-100, 2),
+        runtime_path=runtime_path,
+        project_root=".",
+    )
+
+    assert Path(returned).is_absolute()
+    data = _json.loads(runtime_path.read_text(encoding="utf-8"))
+    bot = data["mcpServers"]["bot"]
+    assert Path(bot["args"][0]).is_absolute()  # start.sh launcher
+    assert bot["args"][0].endswith("mcp-servers/bot/start.sh")
+    assert Path(bot["env"]["PROJECT_DIR"]).is_absolute()
+
+
 def test_tmux_env_flags_pin_user_local_bin_on_path(monkeypatch) -> None:
     """`tmux new-session -e PATH=...` must guarantee `~/.local/bin` up front.
 

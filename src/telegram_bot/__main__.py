@@ -105,7 +105,14 @@ async def _start() -> None:
 
     topic_config = TopicConfig(settings.topic_config_path, settings.project_root)
     tmux_manager = TmuxManager(
-        sessions_dir=Path(settings.project_root) / settings.tmux_sessions_dir,
+        # Resolve to an absolute path: the per-session mcp.runtime.json path is
+        # handed to `claude --mcp-config <path> --strict-mcp-config`, and CC
+        # resolves a relative path against *its own* cwd (the topic cwd), not
+        # the bot's. When the topic cwd differs from the bot's working dir
+        # (e.g. DEFAULT_CWD=/home/user/project), a relative path points at a
+        # nonexistent file and CC exits instantly — surfacing as a misleading
+        # "CC TUI start timeout". An absolute path resolves from any cwd.
+        sessions_dir=(Path(settings.project_root) / settings.tmux_sessions_dir).resolve(),
     )
     tmux_manager.wire_live_buffer(bot=bot, topic_config=topic_config)
     tmux_manager.restore_all()

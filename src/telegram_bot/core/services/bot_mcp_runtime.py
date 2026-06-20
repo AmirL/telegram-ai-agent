@@ -79,7 +79,12 @@ def ensure_bot_runtime_mcp_config(
     from ``channel_key`` and the base config before every tmux respawn.
     """
     base_path = _resolve_base_config(base_mcp_config, runtime_path, project_root)
-    root = _project_root_from_base(base_path, project_root)
+    # Absolute so the generated config works from any cwd: the bot launcher
+    # (`mcp-servers/bot/start.sh`) and `PROJECT_DIR` are run/read by CC from the
+    # topic cwd, which may differ from the bot's working dir. A relative root
+    # would make CC look for start.sh under the topic cwd and fail to launch the
+    # bot MCP server (no send_message/send_image in that topic).
+    root = _project_root_from_base(base_path, project_root).resolve()
     data = _load_mcp_config(base_path) if base_path is not None else {"mcpServers": {}}
     servers = data.get("mcpServers")
     if not isinstance(servers, dict):
