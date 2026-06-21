@@ -167,3 +167,46 @@ def test_mcp_bot_server_imports() -> None:
     assert hasattr(module, "send_image")
     assert hasattr(module, "send_document")
     assert not hasattr(module, "send_file")
+
+
+def test_api_limit_message_is_labelled_not_relayed_verbatim() -> None:
+    """CC's synthetic 429 turn must surface as a limit notice, not a reply.
+
+    Regression: the bot relayed the API's raw "monthly spend limit" text as
+    if it were Claude's answer (tmux mode ships `text` events straight to
+    Telegram). It must instead be tagged as an API limit notice — verbatim
+    API wording preserved, never paraphrased or re-guessed.
+    """
+    import json as _json
+
+    from telegram_bot.core.tui.transcript import parse_jsonl_line, parse_transcript_event
+
+    api_msg = "You've hit your monthly spend limit · raise it at claude.ai/settings/usage"
+    raw = _json.dumps(
+        {
+            "type": "assistant",
+            "isApiErrorMessage": True,
+            "error": "rate_limit",
+            "apiErrorStatus": 429,
+            "message": {
+                "role": "assistant",
+                "model": "<synthetic>",
+                "content": [{"type": "text", "text": api_msg}],
+            },
+        }
+    )
+
+    parsed = parse_jsonl_line(raw)
+    assert parsed is not None
+    assert parsed.kind == "api_error"
+    assert parsed.payload["status"] == 429
+
+    events, _sid = parse_transcript_event(raw)
+    assert len(events) == 1
+    event = events[0]
+    assert event.type == "text"
+    # API's exact wording preserved (not paraphrased / not re-guessed)...
+    assert "monthly spend limit" in event.content
+    # ...but clearly framed as an API limit notice and tagged with the status.
+    assert "429" in event.content
+    assert event.content != api_msg

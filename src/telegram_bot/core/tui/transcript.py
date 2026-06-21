@@ -38,7 +38,19 @@ FILTERED_TYPES = frozenset(
     }
 )
 
-ParsedKind = Literal["text", "tool_use", "tool_result", "thinking", "status", "skip"]
+ParsedKind = Literal["text", "tool_use", "tool_result", "thinking", "status", "api_error", "skip"]
+
+
+def _content_text(content: Any) -> str:
+    """Join the text blocks of a CC `message.content` (str or block list)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = [
+            b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"
+        ]
+        return "".join(p for p in parts if p)
+    return ""
 
 
 @dataclass(frozen=True)
@@ -64,6 +76,26 @@ def parse_jsonl_line(raw: str) -> ParsedEvent | None:
     etype = evt.get("type")
     if etype in FILTERED_TYPES:
         return ParsedEvent(kind="skip", payload={"reason": etype})
+
+    # CC injects a synthetic assistant turn when the API aborts the run
+    # (rate limit / spend cap → HTTP 429). It carries `isApiErrorMessage:
+    # true`, `error` ("rate_limit"), `apiErrorStatus` (429) and a text block
+    # holding Anthropic's own wording (e.g. "You've hit your monthly spend
+    # limit ..."). Without this branch the text reads as a normal assistant
+    # reply and gets relayed verbatim, so the user can't tell the run was
+    # cut short by a limit rather than answered. Surface it as a distinct
+    # event the adapter labels — we never rewrite or guess the limit type,
+    # only attribute the message to the API.
+    if evt.get("isApiErrorMessage"):
+        text = _content_text(evt.get("message", {}).get("content"))
+        return ParsedEvent(
+            kind="api_error",
+            payload={
+                "text": text,
+                "error": evt.get("error"),
+                "status": evt.get("apiErrorStatus"),
+            },
+        )
 
     if etype == "system":
         # CC 2.1.116 writes compact lifecycle as type=system. Surface the
@@ -190,5 +222,11 @@ def parse_transcript_event(
         if not text:
             return [], session_id
         return [StreamEvent("status", text)], session_id
+
+    if parsed.kind == "api_error":
+        api_text = parsed.payload.get("text") or t("ui.error_generic")
+        status = parsed.payload.get("status") or "?"
+        notice = t("ui.api_limit_notice", status=status, text=api_text)
+        return [StreamEvent("text", notice)], session_id
 
     return [], session_id

@@ -257,6 +257,29 @@ def parse_cc_event(
 
     event_type = data.get("type")
 
+    # CC marks a turn aborted by an API limit (rate limit / spend cap → HTTP
+    # 429) with `isApiErrorMessage: true` and a text block holding Anthropic's
+    # own wording. Label it as a limit notice instead of relaying it as a
+    # normal assistant reply — we never rewrite or guess the limit type.
+    if data.get("isApiErrorMessage"):
+        content = data.get("message", {}).get("content")
+        api_text = ""
+        if isinstance(content, str):
+            api_text = content
+        elif isinstance(content, list):
+            api_text = "".join(
+                b.get("text", "")
+                for b in content
+                if isinstance(b, dict) and b.get("type") == "text"
+            )
+        notice = t(
+            "ui.api_limit_notice",
+            status=data.get("apiErrorStatus") or "?",
+            text=api_text or t("ui.error_generic"),
+        )
+        events.append(StreamEvent("text", notice))
+        return events, session_id
+
     if event_type == "system":
         subtype = data.get("subtype")
 
